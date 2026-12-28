@@ -9,9 +9,8 @@ export default {
 
   phone: { display: '078 26 500 600', intl: '9647826500600' },
   whatsapp: { display: '077 500 26 600', intl: '9647750026600' },
-  // TODO: full links, e.g. 'https://maps.app.goo.gl/...' and 'https://www.facebook.com/...'
-  mapUrl: null,
-  facebookUrl: null,
+  mapUrl: 'https://maps.app.goo.gl/7cePNSzenpr63ct17',
+  facebookUrl: 'https://www.facebook.com/profile.php?id=61568156027844',
 
   instagram: 'dr.alnoori.clinic',
   hours: ['السبت – الأربعاء: 5:00 – 9:00 مساءً', 'الخميس والجمعة: مغلقة'],
