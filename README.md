@@ -1,19 +1,25 @@
 # موقع عيادة الدكتور علي النوري
 
-Static Arabic website. The ready-to-host files are in `public/`.
+Arabic clinic website with a dashboard at `/admin` for editing everything. Node.js 22+, no dependencies.
 
-- Clinic details (phone, WhatsApp, map, Facebook, hours, jobs): `site.config.mjs`
-- Page text: `build.mjs`
-- Styling: `public/assets/style.css`
-
-After editing the config or the text, regenerate the pages (needs Node.js, no dependencies):
+- `server.mjs`: serves the site, the dashboard and its API
+- `render.mjs`: builds the pages from the content
+- `schema.mjs`: every editable field (drives both the dashboard forms and server validation)
+- `content.default.mjs`: starting content, used until the first publish
+- `admin/`: the dashboard; `public/assets/`: styles, fonts, logo
 
 ```bash
-node build.mjs
+npm test
 ```
 
-Details left as `null` in the config appear as "coming soon" and have no link.
+```bash
+ADMIN_SETUP_CODE=local-setup-code npm start
+```
 
 ## Hosting on Railway
 
-`Staticfile` tells Railway to serve `public/` as a static site. No build step or variables are needed.
+- **Volume** mounted at `/data`: holds the content, history, uploaded logo and login. Without it, edits are lost on every deploy.
+- **`ADMIN_SETUP_CODE`** (12+ characters): used once at `/admin` to create the password. If the password is forgotten, set a new code here and use it to choose another one.
+- Run a single replica.
+
+Content edited in the dashboard lives on the volume, not in this repository. After the first publish, changes to `content.default.mjs` do not affect the live site.
