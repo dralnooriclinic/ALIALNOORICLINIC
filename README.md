@@ -13,3 +13,7 @@ node build.mjs
 ```
 
 Details left as `null` in the config appear as "coming soon" and have no link.
+
+## Hosting on Railway
+
+`Staticfile` tells Railway to serve `public/` as a static site. No build step or variables are needed.
