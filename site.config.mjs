@@ -5,10 +5,10 @@ export default {
   nameEn: 'Dr Ali Al-Noori Clinic for Rheumatic Diseases and Medical Rehabilitation',
   slogan: 'لمفاصل سليمة',
   address: 'شارع الكليدار، النجف الأشرف، العراق',
+  addressDetail: 'مقابل متنزه حي المعلمين، مجمع اوريگانو للمفاصل والتأهيل الطبي',
 
-  // TODO: numbers of Dr Ali's own clinic. Example: { display: '07XX XXX XXXX', intl: '9647XXXXXXXXX' }
-  phone: null,
-  whatsapp: null,
+  phone: { display: '078 26 500 600', intl: '9647826500600' },
+  whatsapp: { display: '077 500 26 600', intl: '9647750026600' },
   // TODO: full links, e.g. 'https://maps.app.goo.gl/...' and 'https://www.facebook.com/...'
   mapUrl: null,
   facebookUrl: null,

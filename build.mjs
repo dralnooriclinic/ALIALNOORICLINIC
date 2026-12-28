@@ -30,7 +30,7 @@ const L = {
 const jobsCount = c.jobs.length ? `${c.jobs.length} وظائف متاحة` : 'لا توجد وظائف متاحة حالياً';
 
 const clinicCard = () => `<div class="card"><h2>${c.name}</h2><p class="sub" lang="en" dir="ltr" style="text-align:right">${c.nameEn}</p><p class="sub" style="margin-top:4px">${c.slogan}</p>
-<ul class="info"><li>${icon('map-pin')}<span>${c.address}</span></li>
+<ul class="info"><li>${icon('map-pin')}<span>${c.address}<br>${c.addressDetail}</span></li>
 <li>${icon('phone')}<span>${tel ? `<a href="${tel}">${ltr(c.phone.display)}</a>` : `الهاتف: ${PHONE_SOON}`}</span></li>
 <li>${icon('whatsapp')}<span>${wa ? `<a href="${wa}" target="_blank" rel="noopener">${ltr(c.whatsapp.display)}</a>` : `واتساب: ${PHONE_SOON}`}</span></li>
 <li>${icon('clock')}<span>${c.hours.join('<br>')}</span></li></ul></div>`;
@@ -92,7 +92,7 @@ const FAQ = [
   ['هل تتوفر استشارة عن بُعد؟', 'نعم، بالصوت أو الفيديو عبر Zoom أو Google Meet لمن هم خارج النجف أو يصعب عليهم الحضور. ويتم الحجز عبر واتساب.'],
   ['كيف أدفع أجور الاستشارة عن بُعد؟', 'يمكن الدفع عبر كي كارد (Qi Card) أو زين كاش (Zain Cash).'],
   ['ما مواعيد عمل العيادة؟', c.hours.join('، و') + '.'],
-  ['أين تقع العيادة؟', `في ${c.address}.`],
+  ['أين تقع العيادة؟', `في ${c.address}، ${c.addressDetail}.`],
 ];
 const faq = () => `<div class="stack">${FAQ.map(([q, a]) => fold(q, p(a))).join('')}</div>${alert}${booking()}`;
 
