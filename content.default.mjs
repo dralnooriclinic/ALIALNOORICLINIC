@@ -78,6 +78,8 @@ export default {
     soon: 'سيُضاف قريباً', copyright: 'عيادة الدكتور علي النوري',
     seoTitle: 'عيادة الدكتور علي النوري لأمراض المفاصل في النجف', seoText: 'عيادة متخصصة في طب المفاصل والفقرات والروماتيزم والتأهيل الطبي في النجف الأشرف.',
   },
+  custom: {},
+  menu: Object.entries({ services: 'both', conditions: 'both', scales: 'none', faq: 'both', about: 'both', contact: 'both', privacy: 'footer', jobs: 'footer' }).map(([id, place]) => ({ id, place })),
   fonts: FONT_DEFAULTS,
   theme: { logo: '', primary: '#4c5366', accent: '#a7b9a8', background: '#f9fafa' },
 };

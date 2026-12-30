@@ -1,4 +1,4 @@
-import { SCHEMA, FONT_DEFAULTS, blank } from '/admin/schema.mjs';
+import { SCHEMA, BUILT_IN, PAGE_FIELDS, PLACES, FONT_DEFAULTS, blank, newPage } from '/admin/schema.mjs';
 import { FONTS, fontVars } from '/admin/fonts.mjs';
 
 const app = document.getElementById('app');
@@ -38,6 +38,7 @@ const run = (fn) => async (ev) => {
 };
 const isDirty = () => JSON.stringify(content) !== saved;
 function touch() {
+  drawNav();
   const s = document.getElementById('status'); if (!s) return;
   const d = isDirty();
   s.textContent = d ? 'لديك تعديلات غير منشورة' : 'كل التعديلات منشورة'; s.className = d ? 'status dirty' : 'status';
@@ -73,6 +74,13 @@ function control(f, obj) {
   if (f.t === 'list') return listControl(f, obj);
   if (f.t === 'image') return logoControl(f, obj);
   let input;
+  if (f.t === 'action') {
+    const opts = { ...f.opts };
+    // Page names follow whatever the pages are called now.
+    for (const id of BUILT_IN) opts[id] = `صفحة: ${nameOf(id)}`;
+    const own = Object.keys(content.custom).map((id) => [id, `صفحة: ${nameOf(id)}`]);
+    f = { ...f, t: 'select', opts: { ...opts, ...Object.fromEntries(own) } };
+  }
   if (f.t === 'range') {
     const text = (v) => `${v}${f.unit}`, out = el('output', { htmlFor: id, dir: 'ltr' }, text(obj[f.k]));
     const step = (d) => { input.value = +input.value + d * f.step; input.dispatchEvent(new Event('input', { bubbles: true })); };
@@ -107,6 +115,7 @@ function listControl(f, obj) {
         el('div', { className: 'in', oninput: () => { name.textContent = it[f.title] || 'بدون عنوان'; }, onchange: () => d.classList.toggle('off', it.show === false) },
           f.fields.map((g) => control(g, it)),
           el('div', { className: 'tools' }, btn('نقل للأعلى', () => move(-1), '', { disabled: i === 0 }), btn('نقل للأسفل', () => move(1), '', { disabled: i === xs.length - 1 }),
+            f.k === 'items' && cardPages().includes(section) && moveTo(it, xs, i),
             btn('حذف', () => { if (confirm(`حذف «${it[f.title] || 'بدون عنوان'}»؟`)) { xs.splice(i, 1); touch(); draw(); } }, 'danger'))));
       d.addEventListener('toggle', () => (d.open ? openItems.add(it) : openItems.delete(it)));
       return d;
@@ -119,6 +128,47 @@ function listControl(f, obj) {
     const it = Object.fromEntries(f.fields.map((g) => [g.k, structuredClone(blank(g))]));
     obj[f.k].push(it); openItems.add(it); touch(); draw(obj[f.k].length - 1);
   }, 'add'));
+}
+// ---- pages
+const pageOf = (id) => content.custom[id] ?? content[id];
+const nameOf = (id) => pageOf(id).nav || pageOf(id).title || 'بدون اسم';
+const cardPages = () => content.menu.map((m) => m.id).filter((id) => content.custom[id] || ['services', 'scales', 'about', 'privacy'].includes(id));
+function moveTo(it, from, i) {
+  return el('select', { className: 'btn', ariaLabel: 'نقل إلى صفحة أخرى', onchange: (e) => {
+    const id = e.target.value; if (!id) return;
+    const { show, icon, title, body } = it;
+    pageOf(id).items.push({ show, icon, title, body, ...(id === 'services' ? { online: false } : {}) });
+    from.splice(i, 1); touch(); draw(); toast(`نُقل إلى «${nameOf(id)}». اضغط «نشر» لحفظ التغيير.`);
+  } }, el('option', { value: '' }, 'نقل إلى صفحة…'), cardPages().filter((id) => id !== section).map((id) => el('option', { value: id }, nameOf(id))));
+}
+function pagesView(box) {
+  const add = () => {
+    if (Object.keys(content.custom).length >= 30) return toast('الحد الأقصى 30 صفحة مضافة', true);
+    const id = `page-${Math.max(0, ...Object.keys(content.custom).map((k) => +k.slice(5))) + 1}`;
+    content.custom[id] = newPage('صفحة جديدة');
+    const at = content.menu.findIndex((m) => m.id === 'contact');
+    content.menu.splice(at < 0 ? content.menu.length : at, 0, { id, place: 'both' });
+    go(id); toast('أُضيفت الصفحة. اكتب اسمها ومحتواها ثم اضغط «نشر».');
+  };
+  const redraw = (focus) => { touch(); draw(); if (focus) document.getElementById('row-' + focus)?.querySelector('button').focus(); };
+  box.append(el('p', { className: 'help' }, 'غيّر أسماء الصفحات وترتيبها ومكان ظهورها، أو أضف صفحات جديدة.'), btn('+ إضافة صفحة جديدة', add, 'main', { style: 'margin-top:14px;width:100%' }),
+    el('div', { className: 'pages' }, content.menu.map((m, i) => {
+      const x = pageOf(m.id), own = !!content.custom[m.id], id = 'i' + ++uid;
+      const move = (d) => { const xs = content.menu; [xs[i], xs[i + d]] = [xs[i + d], xs[i]]; redraw(m.id); };
+      const row = el('div', { className: 'panel' + (x.show ? '' : ' off'), id: 'row-' + m.id },
+        el('div', { className: 'f' }, el('label', { htmlFor: id }, 'الاسم في القائمة'), el('input', { id, value: x.nav, maxLength: 40, oninput: (e) => { x.nav = e.target.value; touch(); } })),
+        el('div', { className: 'f' }, el('label', { htmlFor: id + 'p' }, 'مكان الظهور'), el('select', { id: id + 'p', onchange: (e) => { m.place = e.target.value; touch(); } }, Object.entries(PLACES).map(([v, l]) => el('option', { value: v, selected: v === m.place }, l)))),
+        el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: x.show, onchange: (e) => { x.show = e.target.checked; row.classList.toggle('off', !x.show); touch(); } }), 'ظاهرة في الموقع'),
+        el('div', { className: 'tools' }, btn('تعديل المحتوى', () => go(m.id)), btn('للأعلى', () => move(-1), '', { disabled: i === 0 }), btn('للأسفل', () => move(1), '', { disabled: i === content.menu.length - 1 }),
+          !content.home.cards.some((c) => c.action === m.id) && btn('أضف زراً في الرئيسية', () => { content.home.cards.push({ show: true, icon: 'link', title: nameOf(m.id), sub: '', action: m.id, url: '', primary: false }); redraw(m.id); toast('أُضيف الزر في آخر الصفحة الرئيسية'); }),
+          own && btn('حذف الصفحة', () => {
+            if (!confirm(`حذف صفحة «${nameOf(m.id)}» وكل محتواها؟`)) return;
+            // Buttons to a deleted page would lead nowhere, so they go with it.
+            content.home.cards = content.home.cards.filter((c) => c.action !== m.id);
+            content.menu.splice(i, 1); delete content.custom[m.id]; redraw();
+          }, 'danger')));
+      return row;
+    })), el('p', { className: 'help', style: 'margin-top:14px' }, 'الصفحات الأصلية يمكن إخفاؤها، أما الصفحات التي أضفتها فيمكن حذفها.'));
 }
 function logoControl(f, obj) {
   const img = el('img', { src: obj[f.k] || '/assets/logo.webp', alt: 'الشعار الحالي' });
@@ -167,7 +217,7 @@ function securityView(box) {
   }), btn('تسجيل الخروج', run(async () => { if (isDirty() && !confirm('لديك تعديلات غير منشورة. هل تريد الخروج؟')) return; await api('POST', 'logout', {}); content = null; await start(); }), 'danger')));
 }
 async function preview() {
-  const names = [['index', 'الصفحة الرئيسية'], ...SCHEMA.filter((s) => content[s.id].nav !== undefined && content[s.id].show).map((s) => [s.id, content[s.id].title])];
+  const names = [['index', 'الصفحة الرئيسية'], ...content.menu.filter((m) => pageOf(m.id).show).map((m) => [m.id, nameOf(m.id)])];
   const frame = el('iframe', { title: 'معاينة الموقع', sandbox: 'allow-same-origin' });
   const show = async () => { const { html } = await api('POST', 'preview', { content, page: pick.value }); frame.srcdoc = html; };
   const pick = el('select', { ariaLabel: 'الصفحة', onchange: run(show) }, names.map(([v, l]) => el('option', { value: v, selected: v === section }, l)));
@@ -186,18 +236,40 @@ async function publish() {
 
 // ---- main screen
 const EXTRA = [['history', 'النسخ السابقة'], ['security', 'كلمة المرور والحساب']];
+const label = (id) => SCHEMA.find((s) => s.id === id).l;
+const groups = () => [
+  ['عام', [['clinic', label('clinic')], ['home', label('home')], ['pages', 'إدارة الصفحات']]],
+  ['محتوى الصفحات', content.menu.map((m) => [m.id, nameOf(m.id) + (pageOf(m.id).show ? '' : ' (مخفية)')])],
+  ['الإعدادات', [...['common', 'fonts', 'theme'].map((id) => [id, label(id)]), ...EXTRA]],
+];
+function go(id) { section = id; draw(); scrollTo(0, 0); }
+let navKey = '';
+function drawNav() {
+  const side = document.querySelector('nav.side'); if (!side) return;
+  const g = groups(), key = JSON.stringify([g, section]);
+  if (key === navKey && side.children.length) return;
+  navKey = key;
+  side.replaceChildren(...g.flatMap(([title, xs]) => [el('p', {}, title), ...xs.map(([id, l]) => { const b = el('button', { type: 'button', onclick: () => go(id) }, l); if (id === section) b.setAttribute('aria-current', 'page'); return b; })]));
+  const pick = document.querySelector('.pick');
+  pick.replaceChildren(...g.map(([title, xs]) => el('optgroup', { label: title }, xs.map(([v, l]) => el('option', { value: v }, l)))));
+  pick.value = section;
+  const h = document.querySelector('#panel > h2');
+  if (h) h.textContent = g.flatMap((x) => x[1]).find((x) => x[0] === section)[1];
+}
 function load(s) { content = structuredClone(s.content); saved = JSON.stringify(content); rev = s.rev; openItems = new WeakSet(); }
 function draw() {
-  document.querySelectorAll('nav.side button').forEach((b) => (b.dataset.id === section ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
-  document.querySelector('.pick').value = section;
-  const box = document.getElementById('panel'), s = SCHEMA.find((x) => x.id === section);
-  box.replaceChildren(el('h2', {}, s?.l ?? EXTRA.find((x) => x[0] === section)[1]));
+  if (section.startsWith('page-') && !content.custom[section]) section = 'pages';
+  drawNav();
+  const box = document.getElementById('panel'), s = content.custom[section] ? { fields: PAGE_FIELDS } : SCHEMA.find((x) => x.id === section);
+  const data = content.custom[section] ?? content[section];
+  box.replaceChildren(el('h2', {}, groups().flatMap((g) => g[1]).find((x) => x[0] === section)[1]));
   if (section === 'history') historyView(box).catch((e) => toast(e.message, true));
   else if (section === 'security') securityView(box);
+  else if (section === 'pages') pagesView(box);
   else {
     if (s.help) box.append(el('p', { className: 'help' }, s.help));
     if (section === 'theme') box.append(el('div', { className: 'tools', style: 'margin-top:14px' }, Object.entries(PRESETS).map(([l, v]) => btn(l, () => { Object.assign(content.theme, v); touch(); draw(); }))));
-    const fields = el('div', { className: 'fields' }, s.fields.map((f) => control(f, content[section])));
+    const fields = el('div', { className: 'fields' }, s.fields.map((f) => control(f, data)));
     if (section === 'fonts') {
       const [sample, update] = fontSample();
       fields.addEventListener('input', update); fields.addEventListener('change', update);
@@ -209,12 +281,10 @@ function draw() {
   }
 }
 function shell() {
-  const go = (id) => { section = id; draw(); scrollTo(0, 0); };
-  const all = [...SCHEMA.map((s) => [s.id, s.l]), ...EXTRA];
   app.replaceChildren(
     el('header', { className: 'bar' }, el('div', { className: 'in' }, el('h1', {}, 'لوحة تحكم الموقع'), el('span', { id: 'status', className: 'status', role: 'status' }), el('a', { className: 'btn', href: '/', target: '_blank', style: 'text-decoration:none' }, 'الموقع'), btn('معاينة', run(preview)), btn('نشر', async (e) => { e.currentTarget.disabled = true; try { await publish(); } catch (x) { toast(x.message, true); if (x.status === 401) sessionLost(); } touch(); }, 'main', { id: 'save' }))),
-    el('div', { className: 'layout' }, el('nav', { className: 'side', ariaLabel: 'الأقسام' }, all.map(([id, l]) => { const b = el('button', { type: 'button', onclick: () => go(id) }, l); b.dataset.id = id; return b; })),
-      el('main', {}, !persistent && el('p', { className: 'warn' }, 'تنبيه: التخزين الدائم غير مفعّل، وقد تضيع التعديلات عند إعادة تشغيل الموقع.'), el('select', { className: 'pick', ariaLabel: 'القسم', onchange: (e) => go(e.target.value) }, all.map(([v, l]) => el('option', { value: v }, l))), el('div', { id: 'panel', style: 'margin-top:14px' }))));
+    el('div', { className: 'layout' }, el('nav', { className: 'side', ariaLabel: 'الأقسام' }),
+      el('main', {}, !persistent && el('p', { className: 'warn' }, 'تنبيه: التخزين الدائم غير مفعّل، وقد تضيع التعديلات عند إعادة تشغيل الموقع.'), el('select', { className: 'pick', ariaLabel: 'القسم', onchange: (e) => go(e.target.value) }), el('div', { id: 'panel', style: 'margin-top:14px' }))));
   draw(); touch();
 }
 // Sign in again without losing what was typed.

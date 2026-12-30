@@ -15,12 +15,11 @@ const icon = (n, cls = '') => icons[n](cls);
 const cssVersion = createHash('sha256').update(readFileSync(new URL('public/assets/style.css', root))).digest('hex').slice(0, 10);
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ltr = (s) => `<bdi dir="ltr">${esc(s)}</bdi>`;
-const PAGES = ['services', 'conditions', 'scales', 'faq', 'about', 'contact', 'privacy', 'jobs'];
-const TOP = ['services', 'conditions', 'faq', 'about', 'contact'];
 const visible = (xs) => xs.filter((x) => x.show);
 const href = (id) => (id === 'index' ? '/' : `/${id}.html`);
 
 export function render(c) {
+  const pageOf = (id) => c.menu.some((m) => m.id === id) ? c.custom[id] ?? c[id] : null;
   const { clinic, common, theme, fonts } = c;
   const faces = faceCss([fonts.body, fonts.heading === 'same' ? fonts.body : fonts.heading]);
   const tel = clinic.phone && `tel:+${intl(clinic.phone)}`, wa = clinic.whatsapp && `https://wa.me/${intl(clinic.whatsapp)}`;
@@ -60,7 +59,7 @@ export function render(c) {
     return `<${tag} class="link${primary ? ' primary' : ''}"${to ? ` href="${esc(to)}"${to.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}` : ''}><span class="tile">${icon(ic)}</span><span class="t"><b>${esc(title)}</b>${sub ? `<small>${sub}</small>` : ''}</span>${to ? icon('arrow-left', 'go') : ''}</${tag}>`;
   };
   const homeCard = (x) => {
-    if (PAGES.includes(x.action)) return c[x.action].show ? link({ to: href(x.action), ic: x.icon, title: x.title, sub: fill(esc(x.sub), true), primary: x.primary }) : '';
+    if (pageOf(x.action)) return pageOf(x.action).show ? link({ to: href(x.action), ic: x.icon, title: x.title, sub: fill(esc(x.sub), true), primary: x.primary }) : '';
     const to = x.action === 'url' ? x.url : x.action === 'none' ? '' : targets[x.action];
     const missing = !to && x.action !== 'none';
     return link({ to, ic: x.icon, title: x.title, sub: missing ? esc(common.soon) : fill(esc(x.sub), true), primary: x.primary });
@@ -97,11 +96,12 @@ ${visible(c.home.doctors).map((d) => `<div class="doctor">${d.role ? `<p class="
     privacy: () => cards(c.privacy.items),
     jobs: () => (jobs ? `<div class="stack">${visible(c.jobs.items).map((x) => card({ ...x, icon: 'briefcase' })).join('')}</div>` : `<div class="card"><p>${lines(c.jobs.empty)}</p></div>`),
   };
-  const nav = (ids) => [['index', 'الرئيسية'], ...ids.filter((id) => c[id].show).map((id) => [id, c[id].nav])];
+  const nav = (...places) => [['index', 'الرئيسية'], ...c.menu.filter((m) => places.includes(m.place) && pageOf(m.id).show).map((m) => [m.id, pageOf(m.id).nav || pageOf(m.id).title])];
+  const custom = (x) => `${cards(x.items)}${x.booking ? booking : ''}`;
   const bar = tel || wa ? `<div class="bar">${wa ? `<a class="wa" href="${wa}" target="_blank" rel="noopener">${icon('whatsapp')}احجز عبر واتساب</a>` : ''}${tel ? `<a href="${tel}">${icon('phone')}اتصال</a>` : ''}</div>` : '';
   const layout = (id, title, desc, inner) => {
     const home = id === 'index';
-    const head = home ? '' : `<header class="top"><a href="/"><img src="${logo}" width="64" height="64" alt="${esc(clinic.shortName)}، الرئيسية"></a><nav aria-label="القائمة">${nav(TOP).map(([n, l]) => `<a href="${href(n)}"${n === id ? ' aria-current="page"' : ''}>${esc(l)}</a>`).join('')}</nav></header><div class="crumb"><a href="/">الرئيسية</a>${icon('chevron-left')}<b>${esc(title)}</b></div><h1>${esc(title)}</h1><p class="lead">${lines(desc)}</p>`;
+    const head = home ? '' : `<header class="top"><a href="/"><img src="${logo}" width="64" height="64" alt="${esc(clinic.shortName)}، الرئيسية"></a><nav aria-label="القائمة">${nav('both').map(([n, l]) => `<a href="${href(n)}"${n === id ? ' aria-current="page"' : ''}>${esc(l)}</a>`).join('')}</nav></header><div class="crumb"><a href="/">الرئيسية</a>${icon('chevron-left')}<b>${esc(title)}</b></div><h1>${esc(title)}</h1>${desc ? `<p class="lead">${lines(desc)}</p>` : '<p class="lead"></p>'}`;
     return `<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${home ? esc(common.seoTitle) : `${esc(title)} | ${esc(clinic.shortName)}`}</title><meta name="description" content="${esc(home ? common.seoText : desc)}"><meta name="theme-color" content="${theme.background}">
@@ -114,11 +114,14 @@ ${inner}
 <footer><svg class="squiggle" viewBox="0 0 160 16" fill="none" aria-hidden="true"><path d="M0 11C24 9 32 2 54 4s28 10 50 8 28-12 56-8" stroke="url(#s)" stroke-width="2"/><defs><linearGradient id="s"><stop class="s1"/><stop class="s2" offset="1"/></linearGradient></defs></svg>
 ${clinicCard()}
 ${common.emergencyText ? `<p class="foot-alert"><b>${esc(common.emergencyTitle)}:</b> ${lines(common.emergencyText)}</p>` : ''}
-<nav class="foot-nav" aria-label="روابط الموقع">${nav([...TOP, 'privacy', 'jobs']).map(([n, l]) => `<a href="${href(n)}">${esc(l)}</a>`).join('')}</nav><p class="copy">© ${new Date().getFullYear()} ${esc(common.copyright)}</p></footer>
+<nav class="foot-nav" aria-label="روابط الموقع">${nav('both', 'footer').map(([n, l]) => `<a href="${href(n)}">${esc(l)}</a>`).join('')}</nav><p class="copy">© ${new Date().getFullYear()} ${esc(common.copyright)}</p></footer>
 </main>${bar}</body></html>`;
   };
   const out = { index: layout('index', '', '', body.index()) };
-  for (const id of PAGES) if (c[id].show) out[id] = layout(id, c[id].title, c[id].intro, body[id]());
+  for (const { id } of c.menu) {
+    const x = pageOf(id);
+    if (x.show) out[id] = layout(id, x.title || x.nav, x.intro, c.custom[id] ? custom(x) : body[id]());
+  }
   out['404'] = layout('404', 'الصفحة غير موجودة', 'ربما تغيّر الرابط. عد إلى الصفحة الرئيسية.', '');
   return out;
 }

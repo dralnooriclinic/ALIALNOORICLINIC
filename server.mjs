@@ -91,8 +91,9 @@ async function readBody(req) {
   try { const v = JSON.parse((await read(req, 1.5e6)).toString()); if (v && typeof v === 'object') return v; } catch (e) { if (e instanceof HttpError) throw e; }
   throw new HttpError(400, 'طلب غير صالح.');
 }
+// Anything a request leaves out keeps its current value, so a dashboard tab opened before an update cannot reset newer settings.
 const checked = (input) => {
-  const { value, errors } = validate(input, defaults);
+  const { value, errors } = validate(input, state.content);
   if (errors.length) throw new HttpError(400, errors[0], { errors });
   if (value.theme.logo && !existsSync(join(DATA, value.theme.logo))) throw new HttpError(400, 'ملف الشعار غير موجود. ارفعه مجدداً.');
   return value;
@@ -132,7 +133,7 @@ const admin = {
   'POST /api/restore': async (req) => {
     const b = await readBody(req);
     if (!Number.isInteger(b.rev) || !historyIds().includes(b.rev)) throw new HttpError(404, 'النسخة غير موجودة.');
-    save(checked(readJson(`history/${b.rev}.json`).content));
+    save(checked(validate(readJson(`history/${b.rev}.json`).content, defaults).value));
     return state;
   },
   'POST /api/logo': async (req) => {
@@ -181,7 +182,7 @@ async function handle(req, res) {
   if (path.startsWith('/admin/') && file(req, res, join(ROOT, 'admin'), path.slice(7), 'no-cache', priv)) return;
   if (path.startsWith('/assets/') && file(req, res, join(ROOT, 'public/assets'), path.slice(8), 'public, max-age=86400')) return;
   if (/^\/uploads\/logo-[0-9a-f]{16}\.(png|jpg|webp)$/.test(path) && file(req, res, join(DATA, 'uploads'), path.slice(9), 'public, max-age=31536000, immutable')) return;
-  const id = path === '/' ? 'index' : path.match(/^\/([a-z]+)(?:\.html)?$/)?.[1];
+  const id = path === '/' ? 'index' : path.match(/^\/([a-z]+(?:-\d+)?)(?:\.html)?$/)?.[1];
   const found = id && Object.hasOwn(pages, id);
   send(req, res, found ? 200 : 404, TYPES['.html'], pages[found ? id : '404'], { 'cache-control': 'no-cache' });
 }

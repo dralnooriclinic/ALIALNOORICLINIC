@@ -49,7 +49,7 @@ export const SCHEMA = [
   { id: 'home', l: 'الصفحة الرئيسية', fields: [
     t('title', 'العنوان الرئيسي'), t('tagline', 'الوصف تحت العنوان', { max: 300 }),
     list('doctors', 'الأطباء', 'name', [show(), t('role', 'الصفة'), t('name', 'الاسم'), t('degree', 'الشهادة'), t('latin', 'الاختصارات أو الاسم بالإنكليزية')]),
-    list('cards', 'أزرار الصفحة الرئيسية', 'title', [show(), icon, t('title', 'العنوان'), t('sub', 'النص الصغير', { max: 300, hint: 'يمكن كتابة {phone} أو {whatsapp} أو {address} أو {jobs}.' }), { k: 'action', l: 'عند الضغط', t: 'select', opts: ACTIONS }, t('url', 'الرابط (عند اختيار «رابط آخر»)', { t: 'url' }), { k: 'primary', l: 'زر بارز بلون الموقع', t: 'bool' }]),
+    list('cards', 'أزرار الصفحة الرئيسية', 'title', [show(), icon, t('title', 'العنوان'), t('sub', 'النص الصغير', { max: 300, hint: 'يمكن كتابة {phone} أو {whatsapp} أو {address} أو {jobs}.' }), { k: 'action', l: 'عند الضغط', t: 'action', opts: ACTIONS }, t('url', 'الرابط (عند اختيار «رابط آخر»)', { t: 'url' }), { k: 'primary', l: 'زر بارز بلون الموقع', t: 'bool' }]),
   ] },
   { id: 'services', l: 'الخدمات', fields: page(cards('الخدمات', [{ k: 'online', l: 'هذه هي خدمة الاستشارة عن بُعد', t: 'bool' }])) },
   { id: 'conditions', l: 'دليل الأمراض', fields: page(list('items', 'الأمراض', 'title', [show(), t('title', 'اسم المرض'), t('summary', 'وصف قصير'), long('body', 'الشرح', { hint: RICH })])) },
@@ -72,6 +72,13 @@ export const SCHEMA = [
   ] },
 ];
 
+// Pages the clinic adds itself: content.custom = { 'page-1': {...} }. Their ids are also their addresses.
+export const PAGE_FIELDS = page(cards('الأقسام'), { k: 'booking', l: 'إظهار قسم «احجز موعدك» أسفل الصفحة', t: 'bool' });
+export const BUILT_IN = ['services', 'conditions', 'scales', 'faq', 'about', 'contact', 'privacy', 'jobs'];
+export const PLACES = { both: 'القائمة العليا وأسفل الموقع', footer: 'أسفل الموقع فقط', none: 'خارج القوائم (عبر زر أو رابط)' };
+const PAGE_ID = /^page-[1-9]\d{0,3}$/, MAX_PAGES = 30;
+export const newPage = (name) => ({ ...Object.fromEntries(PAGE_FIELDS.map((f) => [f.k, structuredClone(blank(f))])), show: true, nav: name, title: name, booking: true });
+
 const digits = (s) => s.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
 // Local Iraqi numbers (07…) become 9647…; returns '' when it is not a usable phone number.
 export const intl = (s) => {
@@ -88,6 +95,7 @@ function check(f, v, d, path, errors) {
     case 'color': return /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : bad('لون غير صالح');
     case 'select': return Object.hasOwn(f.opts, v) ? v : bad('خيار غير صالح');
     case 'range': return typeof v === 'number' && v >= f.min && v <= f.max ? +(f.min + Math.round((v - f.min) / f.step) * f.step).toFixed(2) : bad('قيمة غير صالحة');
+    case 'action': return Object.hasOwn(f.opts, v) || PAGE_ID.test(v) ? v : bad('خيار غير صالح');
     case 'image': return v === '' || /^\/uploads\/logo-[0-9a-f]{16}\.(png|jpg|webp)$/.test(v) ? v : bad('صورة غير صالحة');
     case 'list': {
       if (!Array.isArray(v)) return bad('قائمة غير صالحة');
@@ -106,10 +114,21 @@ function check(f, v, d, path, errors) {
   }
   return s;
 }
-export const blank = (f) => ({ bool: f.k === 'show', color: '#4c5366', select: f.k === 'icon' ? 'stethoscope' : 'none', list: [] }[f.t] ?? '');
+export const blank = (f) => ({ bool: f.k === 'show', color: '#4c5366', select: f.k === 'icon' ? 'stethoscope' : 'none', action: 'none', list: [] }[f.t] ?? '');
 
 export function validate(input, defaults) {
   const errors = [];
   const value = Object.fromEntries(SCHEMA.map((s) => [s.id, Object.fromEntries(s.fields.map((f) => [f.k, check(f, input?.[s.id]?.[f.k], defaults[s.id][f.k], `${s.l} › ${f.l}`, errors)]))]));
+  const custom = input?.custom ?? defaults.custom;
+  const ids = Object.keys(custom);
+  if (typeof custom !== 'object' || Array.isArray(custom) || ids.some((id) => !PAGE_ID.test(id))) errors.push('صفحة غير صالحة');
+  else if (ids.length > MAX_PAGES) errors.push(`الحد الأقصى للصفحات المضافة ${MAX_PAGES}`);
+  else value.custom = Object.fromEntries(ids.map((id) => [id, Object.fromEntries(PAGE_FIELDS.map((f) => [f.k, check(f, custom[id]?.[f.k], blank(f), `${custom[id]?.nav || id} › ${f.l}`, errors)]))]));
+  // The menu lists every existing page exactly once.
+  const seen = new Set(), known = [...BUILT_IN, ...Object.keys(value.custom ?? {})];
+  const menu = input?.menu ?? defaults.menu;
+  value.menu = (Array.isArray(menu) ? menu : []).filter((m) => known.includes(m?.id) && !seen.has(m.id) && seen.add(m.id)).map((m) => ({ id: m.id, place: Object.hasOwn(PLACES, m.place) ? m.place : 'both' }));
+  for (const id of known) if (!seen.has(id)) value.menu.push({ id, place: 'both' });
+  for (const card of value.home.cards) if (PAGE_ID.test(card.action) && !known.includes(card.action)) card.action = 'none';
   return { value, errors };
 }

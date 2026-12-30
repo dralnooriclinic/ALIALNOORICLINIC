@@ -57,6 +57,26 @@ test('edits publish, escape HTML, and reject bad values', async () => {
     assert.equal((await call('PUT', '/api/content', { rev: s.rev + 1, content: x })).status, 400, v);
   }
 });
+test('added pages: menu, button, order, delete, and older tabs cannot reset them', async () => {
+  let s = (await call('GET', '/api/content')).json, c = s.content;
+  c.custom['page-1'] = { show: true, nav: 'علاج الركبة', title: 'العلاج الطبيعي للركبة', intro: '', booking: true, items: [{ show: true, icon: 'bone', title: '<b>x', body: '- سوفان الركبة' }] };
+  c.menu.unshift({ id: 'page-1', place: 'both' }, { id: 'page-1', place: 'none' }, { id: 'ghost', place: 'both' });
+  c.menu.find((m) => m.id === 'faq').place = 'none';
+  c.home.cards.push({ show: true, icon: 'bone', title: 'زر الركبة', sub: '', action: 'page-1', url: '', primary: false }, { show: true, icon: 'bone', title: 'زر قديم', sub: '', action: 'page-99', url: '', primary: false });
+  s = (await call('PUT', '/api/content', { rev: s.rev, content: c })).json;
+  assert.equal(s.content.menu.length, 9);
+  const p = await page('/page-1.html'), home = await page('/');
+  assert.ok(p.includes('سوفان الركبة') && p.includes('&lt;b&gt;x') && p.includes('احجز موعدك') && !p.includes('/faq.html'));
+  assert.ok(p.indexOf('/page-1.html') < p.indexOf('/services.html'));
+  assert.ok(home.includes('href="/page-1.html"') && !home.includes('page-99') && home.includes('/faq.html'));
+  const old = structuredClone(s.content); delete old.custom; delete old.menu; delete old.fonts; old.home.title = 'من تبويب قديم';
+  s = (await call('PUT', '/api/content', { rev: s.rev, content: old })).json;
+  assert.ok(s.content.custom['page-1'] && s.content.menu[0].id === 'page-1' && (await page('/')).includes('من تبويب قديم'));
+  for (const id of ['__proto__x', 'services', 'page-0', '../x']) assert.equal((await call('PUT', '/api/content', { rev: s.rev, content: { ...s.content, custom: { [id]: {} } } })).status, 400, id);
+  s.content.custom = {};
+  s = (await call('PUT', '/api/content', { rev: s.rev, content: s.content })).json;
+  assert.equal((await call('GET', '/page-1.html')).status, 404); assert.equal(s.content.menu.length, 8);
+});
 test('font settings reach the pages, and content saved before they existed still loads', async () => {
   const s = (await call('GET', '/api/content')).json, c = s.content;
   Object.assign(c.fonts, { body: 'cairo', heading: 'amiri', size: 18, headingWeight: 'w800', tone: 'black' });
