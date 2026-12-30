@@ -73,7 +73,7 @@ function control(f, obj) {
   if (f.t === 'bool') return el('div', { className: 'f' }, el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: obj[f.k], onchange: (e) => set(e.target.checked) }), f.l));
   if (f.t === 'list') return listControl(f, obj);
   if (f.t === 'image') return logoControl(f, obj);
-  let input;
+  let input, bar;
   if (f.t === 'action') {
     const opts = { ...f.opts };
     // Page names follow whatever the pages are called now.
@@ -96,12 +96,45 @@ function control(f, obj) {
   } else if (f.t === 'long') {
     const fit = (e) => { e.style.height = 'auto'; e.style.height = Math.min(e.scrollHeight + 4, 560) + 'px'; };
     input = el('textarea', { id, value: obj[f.k], maxLength: f.max, oninput: (e) => { set(e.target.value); fit(e.target); } });
+    if (f.rich) bar = formatBar(input);
     new ResizeObserver((x, o) => { if (input.offsetHeight) { o.disconnect(); fit(input); } }).observe(input);
   } else {
     const ltr = f.t === 'url' || f.t === 'phone';
     input = el('input', { id, value: obj[f.k], maxLength: f.t === 'url' ? 1000 : f.max, dir: ltr ? 'ltr' : 'auto', type: 'text', inputMode: f.t === 'phone' ? 'tel' : f.t === 'url' ? 'url' : 'text', oninput: (e) => set(e.target.value) });
   }
-  return el('div', { className: 'f' }, el('label', { htmlFor: id }, f.l), input, f.hint && el('p', { className: 'hint' }, f.hint));
+  return el('div', { className: 'f' }, el('label', { htmlFor: id }, f.l), bar, input, f.hint && el('p', { className: 'hint' }, f.hint));
+}
+// Bullet and heading buttons. They edit the plain-text markers, so the box always holds exactly what is saved.
+const BULLET = /^\s*[-•]\s+/, HEADING = /^\s*##\s*/;
+function formatBar(box) {
+  const replace = (from, to, text, selFrom, selTo) => {
+    if (box.value.length - (to - from) + text.length > box.maxLength) return toast('النص وصل إلى الحد الأقصى للطول.', true);
+    box.focus(); box.setSelectionRange(from, to);
+    // insertText keeps the browser's own undo (Ctrl+Z) working.
+    if (!document.execCommand('insertText', false, text)) { box.setRangeText(text, from, to, 'end'); box.dispatchEvent(new Event('input', { bubbles: true })); }
+    box.setSelectionRange(selFrom, selTo);
+  };
+  const toggle = (re, mark) => () => {
+    const v = box.value, a = box.selectionStart, b = box.selectionEnd;
+    const from = v.lastIndexOf('\n', a - 1) + 1;
+    const last = b > a && v[b - 1] === '\n' ? b - 1 : b; // a selection ending at a line start does not include that line
+    const end = v.indexOf('\n', last), to = end < 0 ? v.length : end;
+    const lines = v.slice(from, to).split('\n'), full = lines.filter((l) => l.trim());
+    const off = full.length > 0 && full.every((l) => re.test(l));
+    const clean = (l) => l.replace(BULLET, '').replace(HEADING, '').trimStart();
+    const text = lines.map((l) => (!l.trim() && lines.length > 1 ? l : (off ? '' : mark) + clean(l))).join('\n');
+    if (a === b) { const at = from + text.length; replace(from, to, text, at, at); } else replace(from, to, text, from, from + text.length);
+  };
+  // Enter continues a list; Enter on an empty bullet ends it.
+  box.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || box.selectionStart !== box.selectionEnd) return;
+    const at = box.selectionStart, from = box.value.lastIndexOf('\n', at - 1) + 1, line = box.value.slice(from, at), m = line.match(BULLET);
+    if (!m && !/^\s*[-•]\s*$/.test(line)) return;
+    e.preventDefault();
+    if (line.replace(/^\s*[-•]\s*/, '')) replace(at, at, '\n- ', at + 3, at + 3); else replace(from, at, '', from, from);
+  });
+  const keep = { onmousedown: (e) => e.preventDefault() }; // do not lose the selection when a button is pressed
+  return el('div', { className: 'format', role: 'group', ariaLabel: 'تنسيق النص' }, btn('• نقاط', toggle(BULLET, '- '), '', keep), btn('عنوان', toggle(HEADING, '## '), 'head', keep));
 }
 function listControl(f, obj) {
   const box = el('div', { className: 'items' });

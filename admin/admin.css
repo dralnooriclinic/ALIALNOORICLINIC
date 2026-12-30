@@ -26,7 +26,7 @@ nav.side p{font-size:.8rem;color:var(--muted);padding:12px 14px 2px}nav.side p:f
 .fields{display:grid;gap:18px;margin-top:18px}
 .f label,.f .lab{display:block;font-weight:500;color:var(--ink);margin-bottom:5px}
 .f input:not([type=checkbox]):not([type=color]):not([type=file]),.f select,.f textarea{width:100%;min-height:46px;padding:9px 12px;border:1px solid #bfc7d1;border-radius:11px;background:#fff;color:var(--ink)}
-.f textarea{resize:vertical;line-height:1.7;min-height:90px}.f .hint{font-size:.85rem;color:var(--muted);margin-top:4px}
+.f textarea{resize:vertical;line-height:1.7;min-height:90px}.format{display:flex;gap:8px;margin-bottom:6px}.format .head{font-weight:700}.f .hint{font-size:.85rem;color:var(--muted);margin-top:4px}
 .f input[dir=ltr]{text-align:right}
 .check{display:flex!important;align-items:center;gap:10px;min-height:44px;margin:0!important;cursor:pointer}.check input{width:22px;height:22px;accent-color:var(--c);flex:none}
 .color{display:flex;gap:10px;align-items:center}.color input[type=color]{width:64px;height:46px;padding:3px;border:1px solid #bfc7d1;border-radius:11px;background:#fff;cursor:pointer}.color output{direction:ltr}

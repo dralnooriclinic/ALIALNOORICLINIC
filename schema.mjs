@@ -13,14 +13,14 @@ export const ACTIONS = {
   online: 'خدمة الاستشارة عن بُعد', services: 'صفحة الخدمات', conditions: 'صفحة الحالات', scales: 'صفحة المقاييس', faq: 'صفحة الأسئلة',
   about: 'صفحة عن العيادة', contact: 'صفحة التواصل', privacy: 'صفحة الخصوصية', jobs: 'صفحة الوظائف', url: 'رابط آخر', none: 'بدون رابط',
 };
-const RICH = 'سطر فارغ = فقرة جديدة. ابدأ السطر بـ «- » لنقطة، أو «## » لعنوان صغير.';
+const RICH = 'حدّد الأسطر ثم اضغط «نقاط» أو «عنوان». اترك سطراً فارغاً لبدء فقرة جديدة.';
 const t = (k, l, x = {}) => ({ k, l, t: 'text', max: 200, ...x });
 const long = (k, l, x = {}) => ({ k, l, t: 'long', max: 6000, ...x });
 const show = (l = 'ظاهر في الموقع') => ({ k: 'show', l, t: 'bool' });
 const icon = { k: 'icon', l: 'الأيقونة', t: 'select', opts: ICONS };
 const list = (k, l, title, fields, x = {}) => ({ k, l, t: 'list', max: 60, title, fields, ...x });
 const page = (...more) => [show('إظهار هذه الصفحة'), t('nav', 'الاسم في القائمة', { max: 40 }), t('title', 'عنوان الصفحة'), long('intro', 'المقدمة', { max: 600 }), ...more];
-const cards = (l, extra = []) => list('items', l, 'title', [show(), icon, t('title', 'العنوان'), long('body', 'النص', { hint: RICH }), ...extra]);
+const cards = (l, extra = []) => list('items', l, 'title', [show(), icon, t('title', 'العنوان'), long('body', 'النص', { rich: true, hint: RICH }), ...extra]);
 
 const names = Object.fromEntries(Object.entries(FONTS).map(([k, v]) => [k, v.l]));
 const WEIGHTS = { w300: 'خفيف', w400: 'عادي', w500: 'متوسط', w600: 'شبه عريض', w700: 'عريض', w800: 'عريض جداً' };
@@ -52,13 +52,13 @@ export const SCHEMA = [
     list('cards', 'أزرار الصفحة الرئيسية', 'title', [show(), icon, t('title', 'العنوان'), t('sub', 'النص الصغير', { max: 300, hint: 'يمكن كتابة {phone} أو {whatsapp} أو {address} أو {jobs}.' }), { k: 'action', l: 'عند الضغط', t: 'action', opts: ACTIONS }, t('url', 'الرابط (عند اختيار «رابط آخر»)', { t: 'url' }), { k: 'primary', l: 'زر بارز بلون الموقع', t: 'bool' }]),
   ] },
   { id: 'services', l: 'الخدمات', fields: page(cards('الخدمات', [{ k: 'online', l: 'هذه هي خدمة الاستشارة عن بُعد', t: 'bool' }])) },
-  { id: 'conditions', l: 'دليل الأمراض', fields: page(list('items', 'الأمراض', 'title', [show(), t('title', 'اسم المرض'), t('summary', 'وصف قصير'), long('body', 'الشرح', { hint: RICH })])) },
+  { id: 'conditions', l: 'دليل الأمراض', fields: page(list('items', 'الأمراض', 'title', [show(), t('title', 'اسم المرض'), t('summary', 'وصف قصير'), long('body', 'الشرح', { rich: true, hint: RICH })])) },
   { id: 'scales', l: 'المقاييس', fields: page({ k: 'pain', l: 'إظهار مقياس الألم التفاعلي (0–10)', t: 'bool' }, t('painTitle', 'عنوان مقياس الألم'), long('painText', 'تعليمات مقياس الألم', { max: 600 }), cards('مقاييس أخرى')) },
-  { id: 'faq', l: 'الأسئلة الشائعة', fields: page(list('items', 'الأسئلة', 'q', [show(), t('q', 'السؤال', { max: 300 }), long('a', 'الجواب', { hint: 'تُستبدل {phone} و{whatsapp} و{hours} و{address} ببيانات العيادة تلقائياً.' })])) },
+  { id: 'faq', l: 'الأسئلة الشائعة', fields: page(list('items', 'الأسئلة', 'q', [show(), t('q', 'السؤال', { max: 300 }), long('a', 'الجواب', { rich: true, hint: 'تُستبدل {phone} و{whatsapp} و{hours} و{address} ببيانات العيادة تلقائياً.' })])) },
   { id: 'about', l: 'عن العيادة', fields: page(cards('الأقسام')) },
   { id: 'contact', l: 'صفحة التواصل', fields: page() },
   { id: 'privacy', l: 'الخصوصية', fields: page(cards('الأقسام')) },
-  { id: 'jobs', l: 'الوظائف', fields: page(t('empty', 'النص عند عدم وجود وظائف', { max: 300 }), list('items', 'الوظائف', 'title', [show(), t('title', 'اسم الوظيفة'), long('body', 'التفاصيل وطريقة التقديم', { hint: RICH })])) },
+  { id: 'jobs', l: 'الوظائف', fields: page(t('empty', 'النص عند عدم وجود وظائف', { max: 300 }), list('items', 'الوظائف', 'title', [show(), t('title', 'اسم الوظيفة'), long('body', 'التفاصيل وطريقة التقديم', { rich: true, hint: RICH })])) },
   { id: 'common', l: 'نصوص مشتركة', help: 'نصوص تتكرر في أكثر من صفحة.', fields: [
     t('bookingTitle', 'عنوان قسم الحجز'), long('bookingText', 'نص قسم الحجز', { max: 600 }), t('waTitle', 'زر واتساب'), t('waSub', 'النص الصغير لزر واتساب'), t('telTitle', 'زر الاتصال'), t('mapTitle', 'زر الخريطة'), t('followTitle', 'عنوان حسابات التواصل'),
     t('emergencyTitle', 'عنوان الطوارئ'), long('emergencyText', 'نص الطوارئ', { max: 600 }), long('disclaimer', 'التنبيه الطبي', { max: 600 }),
