@@ -87,9 +87,11 @@ export const intl = (s) => {
   return /^\d{9,15}$/.test(d) ? d : '';
 };
 
-function check(f, v, d, path, errors) {
+function check(f, v, d, path, errors, draft) {
   if (v === undefined) return structuredClone(d);
-  const bad = (m) => { errors.push(`${path}: ${m}`); return d; };
+  // A draft keeps half-typed text (such as an unfinished phone number) instead of dropping it.
+  const keep = draft && typeof v === 'string' && ['text', 'long', 'phone', 'url'].includes(f.t);
+  const bad = (m) => { errors.push(`${path}: ${m}`); return keep ? v : d; };
   switch (f.t) {
     case 'bool': return v === true;
     case 'color': return /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : bad('لون غير صالح');
@@ -100,9 +102,10 @@ function check(f, v, d, path, errors) {
     case 'list': {
       if (!Array.isArray(v)) return bad('قائمة غير صالحة');
       if (v.length > f.max) return bad(`الحد الأقصى ${f.max}`);
-      return v.map((it, i) => Object.fromEntries(f.fields.map((g) => [g.k, check(g, it?.[g.k], blank(g), `${path} (${i + 1}) › ${g.l}`, errors)])));
+      return v.map((it, i) => Object.fromEntries(f.fields.map((g) => [g.k, check(g, it?.[g.k], blank(g), `${path} (${i + 1}) › ${g.l}`, errors, draft)])));
     }
   }
+  if (keep) return v;
   if (typeof v !== 'string') return bad('نص غير صالح');
   let s = v.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim();
   if (f.t !== 'long') s = s.replace(/\n+/g, ' ');
@@ -116,14 +119,14 @@ function check(f, v, d, path, errors) {
 }
 export const blank = (f) => ({ bool: f.k === 'show', color: '#4c5366', select: f.k === 'icon' ? 'stethoscope' : 'none', action: 'none', list: [] }[f.t] ?? '');
 
-export function validate(input, defaults) {
+export function validate(input, defaults, draft = false) {
   const errors = [];
-  const value = Object.fromEntries(SCHEMA.map((s) => [s.id, Object.fromEntries(s.fields.map((f) => [f.k, check(f, input?.[s.id]?.[f.k], defaults[s.id][f.k], `${s.l} › ${f.l}`, errors)]))]));
+  const value = Object.fromEntries(SCHEMA.map((s) => [s.id, Object.fromEntries(s.fields.map((f) => [f.k, check(f, input?.[s.id]?.[f.k], defaults[s.id][f.k], `${s.l} › ${f.l}`, errors, draft)]))]));
   const custom = input?.custom ?? defaults.custom;
   const ids = Object.keys(custom);
   if (typeof custom !== 'object' || Array.isArray(custom) || ids.some((id) => !PAGE_ID.test(id))) errors.push('صفحة غير صالحة');
   else if (ids.length > MAX_PAGES) errors.push(`الحد الأقصى للصفحات المضافة ${MAX_PAGES}`);
-  else value.custom = Object.fromEntries(ids.map((id) => [id, Object.fromEntries(PAGE_FIELDS.map((f) => [f.k, check(f, custom[id]?.[f.k], blank(f), `${custom[id]?.nav || id} › ${f.l}`, errors)]))]));
+  else value.custom = Object.fromEntries(ids.map((id) => [id, Object.fromEntries(PAGE_FIELDS.map((f) => [f.k, check(f, custom[id]?.[f.k], blank(f), `${custom[id]?.nav || id} › ${f.l}`, errors, draft)]))]));
   // The menu lists every existing page exactly once.
   const seen = new Set(), known = [...BUILT_IN, ...Object.keys(value.custom ?? {})];
   const menu = input?.menu ?? defaults.menu;

@@ -3,7 +3,7 @@ import http from 'node:http';
 import { promisify } from 'node:util';
 import { gzipSync } from 'node:zlib';
 import { createHash, createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import defaults from './content.default.mjs';
@@ -21,7 +21,12 @@ const KEEP = 60, SESSION_MS = 14 * 864e5, COOKIE = 'clinic_admin';
 for (const d of ['', 'history', 'uploads']) mkdirSync(join(DATA, d), { recursive: true });
 
 const readJson = (f) => (existsSync(join(DATA, f)) ? JSON.parse(readFileSync(join(DATA, f), 'utf8')) : null);
-const writeFile = (f, data) => { const p = join(DATA, f), tmp = `${p}.${randomBytes(4).toString('hex')}.tmp`; writeFileSync(tmp, data, { mode: 0o600 }); renameSync(tmp, p); };
+// Written aside, flushed to disk, then swapped in, so a crash never leaves a half-written file.
+const writeFile = (f, data) => {
+  const p = join(DATA, f), tmp = `${p}.${randomBytes(4).toString('hex')}.tmp`, fd = openSync(tmp, 'w', 0o600);
+  try { writeFileSync(fd, data); fsyncSync(fd); } finally { closeSync(fd); }
+  renameSync(tmp, p);
+};
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const same = (a, b) => timingSafeEqual(Buffer.from(sha(a)), Buffer.from(sha(b)));
 
@@ -38,6 +43,12 @@ function save(content) {
   state = next; pages = nextPages;
   for (const id of historyIds().slice(KEEP)) unlinkSync(join(DATA, 'history', `${id}.json`));
 }
+
+// ---- draft: unpublished work, saved while typing. The tag tells whether another device changed it meanwhile.
+let draft = readJson('draft.json');
+const setDraft = (next) => { if (next) writeFile('draft.json', JSON.stringify(next)); else rmSync(join(DATA, 'draft.json'), { force: true }); draft = next; };
+const withDraft = () => ({ ...state, draft: draft && { tag: draft.tag, savedAt: draft.savedAt, content: validate(draft.content, state.content, true).value } });
+const sameDraft = (tag) => { if (tag !== (draft?.tag ?? '')) throw new HttpError(409, 'توجد مسودة أحدث من جهاز أو تبويب آخر. أعد تحميل الصفحة لمتابعتها.'); };
 
 // ---- login
 let auth = readJson('auth.json');
@@ -121,12 +132,23 @@ const open = {
 };
 const meta = () => ({ rev: state.rev, savedAt: state.savedAt });
 const admin = {
-  'GET /api/content': () => state,
+  'GET /api/content': () => withDraft(),
+  'PUT /api/draft': async (req) => {
+    const b = await readBody(req);
+    if (b.rev !== state.rev) throw new HttpError(409, 'نُشرت تعديلات من جهاز آخر. أعد تحميل الصفحة ثم كرّر تعديلك.');
+    sameDraft(b.draft);
+    setDraft({ tag: randomBytes(8).toString('hex'), savedAt: new Date().toISOString(), content: validate(b.content, state.content, true).value });
+    return { tag: draft.tag, savedAt: draft.savedAt };
+  },
+  'DELETE /api/draft': async (req) => { const b = await readBody(req); sameDraft(b.draft); setDraft(null); return withDraft(); },
   'PUT /api/content': async (req) => {
     const b = await readBody(req), content = checked(b.content);
     if (b.rev !== state.rev) throw new HttpError(409, 'حُفظت تعديلات من جهاز آخر. أعد تحميل الصفحة ثم كرّر تعديلك.');
+    // Tabs opened before drafts existed do not send a tag; their publish leaves the draft alone.
+    if (b.draft !== undefined) sameDraft(b.draft);
     save(content);
-    return state;
+    if (b.draft !== undefined) setDraft(null);
+    return withDraft();
   },
   'POST /api/preview': async (req) => { const b = await readBody(req), p = render(checked(b.content)); return { html: p[b.page] ?? p['404'] }; },
   'GET /api/history': () => ({ current: meta(), items: historyIds().map((id) => { const h = readJson(`history/${id}.json`); return { rev: h.rev, savedAt: h.savedAt }; }) }),
@@ -134,7 +156,8 @@ const admin = {
     const b = await readBody(req);
     if (!Number.isInteger(b.rev) || !historyIds().includes(b.rev)) throw new HttpError(404, 'النسخة غير موجودة.');
     save(checked(validate(readJson(`history/${b.rev}.json`).content, defaults).value));
-    return state;
+    setDraft(null);
+    return withDraft();
   },
   'POST /api/logo': async (req) => {
     const buf = await read(req, 3e6);

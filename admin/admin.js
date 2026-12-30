@@ -37,14 +37,36 @@ const run = (fn) => async (ev) => {
   try { await fn(ev); } catch (e) { toast(e.message, true); } finally { if (b) b.disabled = false; }
 };
 const isDirty = () => JSON.stringify(content) !== saved;
+// ---- drafts: every change is saved on the server shortly after typing stops, and stays private until published.
+let draftTag = '', draftJson, draftTimer, sending = null, problem = '', stopped = false;
+const unsaved = () => content && JSON.stringify(content) !== draftJson;
 function touch() {
   drawNav();
   const s = document.getElementById('status'); if (!s) return;
   const d = isDirty();
-  s.textContent = d ? 'لديك تعديلات غير منشورة' : 'كل التعديلات منشورة'; s.className = d ? 'status dirty' : 'status';
+  s.textContent = problem || (!d ? 'كل التعديلات منشورة' : unsaved() ? 'جارٍ حفظ المسودة…' : 'المسودة محفوظة ولم تُنشر بعد');
+  s.className = problem ? 'status bad' : d ? 'status dirty' : 'status';
   document.getElementById('save').disabled = !d;
+  document.getElementById('discard').hidden = !d;
+  if (unsaved() && !stopped) schedule(1200);
 }
-addEventListener('beforeunload', (e) => { if (content && isDirty()) e.preventDefault(); });
+function schedule(ms) { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraft, ms); }
+async function saveDraft() {
+  clearTimeout(draftTimer);
+  if (sending) return sending;
+  if (!unsaved() || stopped) return;
+  const json = JSON.stringify(content);
+  sending = api('PUT', 'draft', { rev, draft: draftTag, content }).then((r) => { draftTag = r.tag; draftJson = json; problem = ''; }, (e) => {
+    problem = e.status === 409 ? e.message : e.status === 401 ? 'انتهت الجلسة. اضغط «نشر» لتسجيل الدخول والمتابعة.' : 'لم تُحفظ المسودة. ستُعاد المحاولة…';
+    stopped = e.status === 409 || e.status === 401;
+    if (!stopped) schedule(5000);
+  });
+  await sending; sending = null;
+  if (!problem || stopped) touch();
+  else { const s = document.getElementById('status'); if (s) { s.textContent = problem; s.className = 'status bad'; } }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveDraft(); });
+addEventListener('beforeunload', (e) => { if (unsaved()) { saveDraft(); e.preventDefault(); } });
 
 // ---- login
 function loginView(state, setup = !state.hasPassword) {
@@ -247,7 +269,7 @@ function securityView(box) {
   } }, f('كلمة المرور الحالية', 'current', 'current-password'), f('كلمة المرور الجديدة (10 أحرف على الأقل)', 'next', 'new-password'), f('أعد كتابة الجديدة', 'again', 'new-password'), el('div', {}, el('button', { className: 'btn main', type: 'submit' }, 'تغيير كلمة المرور'))),
   el('div', { className: 'tools', style: 'margin-top:28px' }, btn('تنزيل نسخة احتياطية', () => {
     const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(JSON.parse(saved), null, 2)], { type: 'application/json' })), download: `clinic-website-${new Date().toISOString().slice(0, 10)}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  }), btn('تسجيل الخروج', run(async () => { if (isDirty() && !confirm('لديك تعديلات غير منشورة. هل تريد الخروج؟')) return; await api('POST', 'logout', {}); content = null; await start(); }), 'danger')));
+  }), btn('تسجيل الخروج', run(async () => { await saveDraft(); if (unsaved() && !confirm('تعذّر حفظ آخر التعديلات. هل تريد الخروج؟')) return; await api('POST', 'logout', {}); clearTimeout(draftTimer); content = null; await start(); }), 'danger')));
 }
 async function preview() {
   const names = [['index', 'الصفحة الرئيسية'], ...content.menu.filter((m) => pageOf(m.id).show).map((m) => [m.id, nameOf(m.id)])];
@@ -261,9 +283,11 @@ async function preview() {
   document.body.append(d); d.showModal();
 }
 async function publish() {
+  clearTimeout(draftTimer); if (sending) await sending;
+  clearTimeout(draftTimer);
   const sent = JSON.stringify(content);
-  const r = await api('PUT', 'content', { rev, content });
-  if (JSON.stringify(content) === sent) { load(r); draw(); } else { rev = r.rev; saved = JSON.stringify(r.content); }
+  const r = await api('PUT', 'content', { rev, draft: draftTag, content });
+  if (JSON.stringify(content) === sent) { load(r); draw(); } else { rev = r.rev; saved = draftJson = JSON.stringify(r.content); draftTag = ''; problem = ''; stopped = false; }
   touch(); toast('تم النشر، والتعديلات ظاهرة الآن في الموقع');
 }
 
@@ -289,7 +313,17 @@ function drawNav() {
   const h = document.querySelector('#panel > h2');
   if (h) h.textContent = g.flatMap((x) => x[1]).find((x) => x[0] === section)[1];
 }
-function load(s) { content = structuredClone(s.content); saved = JSON.stringify(content); rev = s.rev; openItems = new WeakSet(); }
+function load(s) {
+  saved = JSON.stringify(s.content); rev = s.rev; openItems = new WeakSet();
+  content = structuredClone(s.draft?.content ?? s.content); draftJson = JSON.stringify(content);
+  draftTag = s.draft?.tag ?? ''; problem = ''; stopped = false;
+}
+const discard = run(async () => {
+  if (!confirm('حذف كل التعديلات غير المنشورة والعودة إلى النسخة المنشورة؟')) return;
+  clearTimeout(draftTimer); if (sending) await sending;
+  clearTimeout(draftTimer);
+  load(await api('DELETE', 'draft', { draft: draftTag })); draw(); touch(); toast('عادت النسخة المنشورة');
+});
 function draw() {
   if (section.startsWith('page-') && !content.custom[section]) section = 'pages';
   drawNav();
@@ -315,7 +349,7 @@ function draw() {
 }
 function shell() {
   app.replaceChildren(
-    el('header', { className: 'bar' }, el('div', { className: 'in' }, el('h1', {}, 'لوحة تحكم الموقع'), el('span', { id: 'status', className: 'status', role: 'status' }), el('a', { className: 'btn', href: '/', target: '_blank', style: 'text-decoration:none' }, 'الموقع'), btn('معاينة', run(preview)), btn('نشر', async (e) => { e.currentTarget.disabled = true; try { await publish(); } catch (x) { toast(x.message, true); if (x.status === 401) sessionLost(); } touch(); }, 'main', { id: 'save' }))),
+    el('header', { className: 'bar' }, el('div', { className: 'in' }, el('h1', {}, 'لوحة تحكم الموقع'), el('div', { className: 'state' }, el('span', { id: 'status', className: 'status', role: 'status' }), btn('تجاهل التعديلات', discard, 'small', { id: 'discard', hidden: true })), el('a', { className: 'btn', href: '/', target: '_blank', style: 'text-decoration:none' }, 'الموقع'), btn('معاينة', run(preview)), btn('نشر', async (e) => { e.currentTarget.disabled = true; try { await publish(); } catch (x) { toast(x.message, true); if (x.status === 401) sessionLost(); } touch(); }, 'main', { id: 'save' }))),
     el('div', { className: 'layout' }, el('nav', { className: 'side', ariaLabel: 'الأقسام' }),
       el('main', {}, !persistent && el('p', { className: 'warn' }, 'تنبيه: التخزين الدائم غير مفعّل، وقد تضيع التعديلات عند إعادة تشغيل الموقع.'), el('select', { className: 'pick', ariaLabel: 'القسم', onchange: (e) => go(e.target.value) }), el('div', { id: 'panel', style: 'margin-top:14px' }))));
   draw(); touch();
@@ -323,12 +357,13 @@ function shell() {
 // Sign in again without losing what was typed.
 function sessionLost() {
   const pw = prompt('انتهت الجلسة. اكتب كلمة المرور لإكمال النشر:');
-  if (pw) api('POST', 'login', { password: pw }).then(publish).catch((e) => toast(e.message, true)).finally(touch);
+  if (pw) api('POST', 'login', { password: pw }).then(() => { stopped = false; problem = ''; return publish(); }).catch((e) => toast(e.message, true)).finally(touch);
 }
 async function start() {
   const s = await api('GET', 'state');
   persistent = s.persistent;
   if (!s.admin) return loginView(s);
   load(await api('GET', 'content')); shell();
+  if (isDirty()) toast('فُتحت مسودتك المحفوظة. يمكنك المتابعة من حيث توقفت.');
 }
 start().catch((e) => app.replaceChildren(el('p', { className: 'loading' }, e.message)));

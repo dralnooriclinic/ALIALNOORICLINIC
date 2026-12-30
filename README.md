@@ -18,6 +18,10 @@ npm test
 ADMIN_SETUP_CODE=local-setup-code npm start
 ```
 
+## Storage
+
+The volume holds plain JSON files, written atomically: `content.json` (published), `draft.json` (autosaved, not yet published), `history/` (previous versions), `auth.json` and `uploads/`.
+
 ## Hosting on Railway
 
 - **Volume** mounted at `/data`: holds the content, history, uploaded logo and login. Without it, edits are lost on every deploy.

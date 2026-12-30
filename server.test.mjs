@@ -28,7 +28,7 @@ test('public pages work and private files do not', async () => {
   assert.equal((await call('GET', '/%00')).status, 400);
 });
 test('every admin route needs a login', async () => {
-  for (const [m, p] of [['GET', 'content'], ['PUT', 'content'], ['POST', 'preview'], ['GET', 'history'], ['POST', 'restore'], ['POST', 'logo'], ['POST', 'password']]) assert.equal((await call(m, '/api/' + p, m === 'GET' ? undefined : {})).status, 401, p);
+  for (const [m, p] of [['GET', 'content'], ['PUT', 'content'], ['POST', 'preview'], ['GET', 'history'], ['PUT', 'draft'], ['DELETE', 'draft'], ['POST', 'restore'], ['POST', 'logo'], ['POST', 'password']]) assert.equal((await call(m, '/api/' + p, m === 'GET' ? undefined : {})).status, 401, p);
   assert.equal((await call('GET', '/api/content', undefined, { cookie: `clinic_admin=9999999999999.${'a'.repeat(64)}` })).status, 401);
 });
 test('setup code works once', async () => {
@@ -76,6 +76,28 @@ test('added pages: menu, button, order, delete, and older tabs cannot reset them
   s.content.custom = {};
   s = (await call('PUT', '/api/content', { rev: s.rev, content: s.content })).json;
   assert.equal((await call('GET', '/page-1.html')).status, 404); assert.equal(s.content.menu.length, 8);
+});
+test('drafts are saved, private, survive restarts, and do not overwrite each other', async () => {
+  let s = (await call('GET', '/api/content')).json;
+  assert.equal(s.draft, null);
+  const c = structuredClone(s.content); c.home.title = 'عنوان في المسودة'; c.clinic.phone = '07';
+  const d = await call('PUT', '/api/draft', { rev: s.rev, draft: '', content: c });
+  assert.equal(d.status, 200);
+  assert.ok(!(await page('/')).includes('عنوان في المسودة'));
+  assert.equal((await call('PUT', '/api/draft', { rev: s.rev, draft: '', content: s.content })).status, 409);
+  await stop(); await boot();
+  s = (await call('GET', '/api/content')).json;
+  assert.equal(s.draft.content.home.title, 'عنوان في المسودة'); assert.equal(s.draft.content.clinic.phone, '07');
+  assert.notEqual(s.content.home.title, 'عنوان في المسودة');
+  assert.equal((await call('PUT', '/api/content', { rev: s.rev, draft: s.draft.tag, content: s.draft.content })).status, 400);
+  c.clinic.phone = s.content.clinic.phone;
+  assert.equal((await call('PUT', '/api/content', { rev: s.rev, draft: 'other', content: c })).status, 409);
+  const p = (await call('PUT', '/api/content', { rev: s.rev, draft: s.draft.tag, content: c })).json;
+  assert.equal(p.draft, null); assert.ok((await page('/')).includes('عنوان في المسودة'));
+  assert.equal((await call('PUT', '/api/draft', { rev: s.rev, draft: '', content: c })).status, 409);
+  const t = (await call('PUT', '/api/draft', { rev: p.rev, draft: '', content: s.content })).json.tag;
+  assert.equal((await call('DELETE', '/api/draft', { draft: 'x' })).status, 409);
+  assert.equal((await call('DELETE', '/api/draft', { draft: t })).json.draft, null);
 });
 test('font settings reach the pages, and content saved before they existed still loads', async () => {
   const s = (await call('GET', '/api/content')).json, c = s.content;
