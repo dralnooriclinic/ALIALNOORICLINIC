@@ -2,6 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { intl } from './schema.mjs';
+import { faceCss, fontVars, mainFile } from './fonts.mjs';
 
 const root = new URL('.', import.meta.url);
 const icons = Object.fromEntries(readdirSync(new URL('src/icons/', root)).map((f) => {
@@ -20,7 +21,8 @@ const visible = (xs) => xs.filter((x) => x.show);
 const href = (id) => (id === 'index' ? '/' : `/${id}.html`);
 
 export function render(c) {
-  const { clinic, common, theme } = c;
+  const { clinic, common, theme, fonts } = c;
+  const faces = faceCss([fonts.body, fonts.heading === 'same' ? fonts.body : fonts.heading]);
   const tel = clinic.phone && `tel:+${intl(clinic.phone)}`, wa = clinic.whatsapp && `https://wa.me/${intl(clinic.whatsapp)}`;
   const jobs = visible(c.jobs.items).length;
   const jobsText = jobs === 0 ? 'لا توجد وظائف متاحة حالياً' : jobs === 1 ? 'وظيفة واحدة متاحة' : jobs === 2 ? 'وظيفتان متاحتان' : `${jobs} ${jobs < 11 ? 'وظائف' : 'وظيفة'} متاحة`;
@@ -103,8 +105,8 @@ ${visible(c.home.doctors).map((d) => `<div class="doctor">${d.role ? `<p class="
     return `<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${home ? esc(common.seoTitle) : `${esc(title)} | ${esc(clinic.shortName)}`}</title><meta name="description" content="${esc(home ? common.seoText : desc)}"><meta name="theme-color" content="${theme.background}">
-<link rel="icon" href="${theme.logo || '/assets/favicon.png'}"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"><link rel="preload" as="font" type="font/woff2" href="/assets/fonts/plex-arabic-400.woff2" crossorigin><link rel="stylesheet" href="/assets/style.css?v=${cssVersion}">
-<style>:root{--slate:${theme.primary};--sage:${theme.accent};--bg:${theme.background}}</style></head>
+<link rel="icon" href="${theme.logo || '/assets/favicon.png'}"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"><link rel="preload" as="font" type="font/woff2" href="/assets/fonts/${mainFile(fonts.body, fonts.weight.slice(1))}" crossorigin><link rel="stylesheet" href="/assets/style.css?v=${cssVersion}">
+<style>${faces}:root{--slate:${theme.primary};--sage:${theme.accent};--bg:${theme.background};${fontVars(fonts)}}</style></head>
 <body${bar ? ' class="has-bar"' : ''}>
 <svg class="wave" viewBox="0 0 1200 160" preserveAspectRatio="none" fill="none" aria-hidden="true"><path d="M-20 120C260 160 420 90 640 50S1020 0 1220 40" stroke="url(#g)" stroke-width="28"/><defs><linearGradient id="g"><stop class="s1"/><stop class="s2" offset="1"/></linearGradient></defs></svg>
 <main>${head}

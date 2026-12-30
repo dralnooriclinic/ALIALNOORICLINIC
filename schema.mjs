@@ -1,4 +1,6 @@
 // Single description of everything editable. The server validates with it and the dashboard draws its forms from it.
+import { FONTS } from './fonts.mjs';
+
 export const ICONS = {
   whatsapp: 'واتساب', phone: 'هاتف', video: 'فيديو', 'message-circle': 'محادثة', 'map-pin': 'موقع', calendar: 'تقويم', clock: 'ساعة',
   stethoscope: 'سماعة طبيب', 'heart-handshake': 'رعاية', 'heart-pulse': 'نبض', activity: 'نشاط', bone: 'عظم', dumbbell: 'تمارين', hand: 'يد',
@@ -19,6 +21,22 @@ const icon = { k: 'icon', l: 'الأيقونة', t: 'select', opts: ICONS };
 const list = (k, l, title, fields, x = {}) => ({ k, l, t: 'list', max: 60, title, fields, ...x });
 const page = (...more) => [show('إظهار هذه الصفحة'), t('nav', 'الاسم في القائمة', { max: 40 }), t('title', 'عنوان الصفحة'), long('intro', 'المقدمة', { max: 600 }), ...more];
 const cards = (l, extra = []) => list('items', l, 'title', [show(), icon, t('title', 'العنوان'), long('body', 'النص', { hint: RICH }), ...extra]);
+
+const names = Object.fromEntries(Object.entries(FONTS).map(([k, v]) => [k, v.l]));
+const WEIGHTS = { w300: 'خفيف', w400: 'عادي', w500: 'متوسط', w600: 'شبه عريض', w700: 'عريض', w800: 'عريض جداً' };
+const range = (k, l, def, min, max, step, unit) => ({ k, l, t: 'range', def, min, max, step, unit });
+const pick = (k, l, def, opts, x = {}) => ({ k, l, t: 'select', def, opts, ...x });
+const FONT_FIELDS = [
+  pick('body', 'خط النصوص', 'plex', names), pick('heading', 'خط العناوين', 'same', { same: 'نفس خط النصوص', ...names }),
+  range('size', 'حجم الخط العام', 15, 13, 20, 0.5, 'px'), range('headingSize', 'حجم العناوين', 100, 80, 150, 5, '%'),
+  range('buttonSize', 'حجم عناوين الأزرار والأسئلة', 100, 85, 135, 5, '%'), range('smallSize', 'حجم النصوص الصغيرة', 100, 90, 130, 5, '%'),
+  pick('weight', 'سماكة النصوص', 'w400', WEIGHTS), pick('headingWeight', 'سماكة العناوين', 'w700', WEIGHTS),
+  pick('buttonWeight', 'سماكة عناوين الأزرار والأسئلة', 'w700', WEIGHTS, { hint: 'بعض الخطوط لا تتضمن كل السماكات، فيُعرض أقرب المتوفر.' }),
+  range('lineHeight', 'المسافة بين الأسطر', 1.65, 1.3, 2.2, 0.05, ''),
+  pick('align', 'محاذاة الفقرات', 'start', { start: 'إلى اليمين', justify: 'ضبط من الجانبين' }),
+  pick('tone', 'لون النصوص', 'theme', { theme: 'حسب لون الموقع', dark: 'أغمق', black: 'أسود' }),
+];
+export const FONT_DEFAULTS = Object.fromEntries(FONT_FIELDS.map((f) => [f.k, f.def]));
 
 export const SCHEMA = [
   { id: 'clinic', l: 'التواصل والدوام', help: 'تُستخدم هذه البيانات في كل صفحات الموقع.', fields: [
@@ -47,6 +65,7 @@ export const SCHEMA = [
     t('soon', 'النص عند نقص رقم أو رابط'), t('copyright', 'سطر الحقوق'),
     t('seoTitle', 'عنوان الموقع في Google'), long('seoText', 'وصف الموقع في Google', { max: 320 }),
   ] },
+  { id: 'fonts', l: 'الخطوط', help: 'تتغير العيّنة أدناه مباشرة، ولا يتغير الموقع قبل النشر.', fields: FONT_FIELDS },
   { id: 'theme', l: 'الشعار والألوان', fields: [
     { k: 'logo', l: 'الشعار', t: 'image' },
     { k: 'primary', l: 'اللون الأساسي', t: 'color' }, { k: 'accent', l: 'اللون الثانوي', t: 'color' }, { k: 'background', l: 'لون الخلفية', t: 'color' },
@@ -68,6 +87,7 @@ function check(f, v, d, path, errors) {
     case 'bool': return v === true;
     case 'color': return /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : bad('لون غير صالح');
     case 'select': return Object.hasOwn(f.opts, v) ? v : bad('خيار غير صالح');
+    case 'range': return typeof v === 'number' && v >= f.min && v <= f.max ? +(f.min + Math.round((v - f.min) / f.step) * f.step).toFixed(2) : bad('قيمة غير صالحة');
     case 'image': return v === '' || /^\/uploads\/logo-[0-9a-f]{16}\.(png|jpg|webp)$/.test(v) ? v : bad('صورة غير صالحة');
     case 'list': {
       if (!Array.isArray(v)) return bad('قائمة غير صالحة');

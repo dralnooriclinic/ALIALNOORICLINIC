@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import defaults from './content.default.mjs';
 import { validate } from './schema.mjs';
 import { render } from './render.mjs';
+import { FONTS, faceCss } from './fonts.mjs';
 
 const scrypt = promisify(scryptCb);
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
@@ -175,7 +176,8 @@ async function handle(req, res) {
   if (method !== 'GET') throw new HttpError(405, 'Method not allowed');
   const priv = { 'x-robots-tag': 'noindex' };
   if (path === '/admin' || path === '/admin/') return file(req, res, join(ROOT, 'admin'), 'index.html', 'no-store', priv);
-  if (path === '/admin/schema.mjs') return file(req, res, ROOT, 'schema.mjs', 'no-cache', priv);
+  if (path === '/admin/schema.mjs' || path === '/admin/fonts.mjs') return file(req, res, ROOT, path.slice(7), 'no-cache', priv);
+  if (path === '/admin/fonts.css') return send(req, res, 200, TYPES['.css'], faceCss(Object.keys(FONTS)), { 'cache-control': 'no-cache', ...priv });
   if (path.startsWith('/admin/') && file(req, res, join(ROOT, 'admin'), path.slice(7), 'no-cache', priv)) return;
   if (path.startsWith('/assets/') && file(req, res, join(ROOT, 'public/assets'), path.slice(8), 'public, max-age=86400')) return;
   if (/^\/uploads\/logo-[0-9a-f]{16}\.(png|jpg|webp)$/.test(path) && file(req, res, join(DATA, 'uploads'), path.slice(9), 'public, max-age=31536000, immutable')) return;

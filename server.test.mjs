@@ -57,6 +57,23 @@ test('edits publish, escape HTML, and reject bad values', async () => {
     assert.equal((await call('PUT', '/api/content', { rev: s.rev + 1, content: x })).status, 400, v);
   }
 });
+test('font settings reach the pages, and content saved before they existed still loads', async () => {
+  const s = (await call('GET', '/api/content')).json, c = s.content;
+  Object.assign(c.fonts, { body: 'cairo', heading: 'amiri', size: 18, headingWeight: 'w800', tone: 'black' });
+  assert.equal((await call('PUT', '/api/content', { rev: s.rev, content: c })).status, 200);
+  const home = await page('/');
+  assert.ok(home.includes('--ff:"f-cairo"') && home.includes('--ffh:"f-amiri"') && home.includes('--fs:1.2;') && home.includes('--fw:400;') && home.includes('font-weight:200 1000;') && home.includes('--fwh:800') && home.includes('fonts/cairo-arabic-var.woff2') && !home.includes('fonts/plex-'));
+  for (const file of home.match(/\/assets\/fonts\/[\w-]+\.woff2/g)) assert.equal((await fetch(base + file)).status, 200, file);
+  for (const [k, v] of [['body', 'x;}</style>'], ['body', 'same'], ['size', 99], ['size', '15'], ['weight', '400;}']]) {
+    const x = structuredClone(c); x.fonts[k] = v;
+    assert.equal((await call('PUT', '/api/content', { rev: s.rev + 1, content: x })).status, 400, `${k} ${v}`);
+  }
+  await stop();
+  const old = JSON.parse(readFileSync(join(dir, 'content.json'), 'utf8')); delete old.content.fonts;
+  writeFileSync(join(dir, 'content.json'), JSON.stringify(old));
+  await boot();
+  assert.ok((await page('/')).includes('--ff:"f-plex"'));
+});
 test('logo upload checks the real file type', async () => {
   const up = (b) => fetch(base + '/api/logo', { method: 'POST', headers: { cookie }, body: b });
   assert.equal((await up('<svg onload=1>')).status, 400);

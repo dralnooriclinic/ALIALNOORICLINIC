@@ -5,6 +5,7 @@ Arabic clinic website with a dashboard at `/admin` for editing everything. Node.
 - `server.mjs`: serves the site, the dashboard and its API
 - `render.mjs`: builds the pages from the content
 - `schema.mjs`: every editable field (drives both the dashboard forms and server validation)
+- `fonts.mjs`: the self-hosted fonts offered in the dashboard
 - `content.default.mjs`: starting content, used until the first publish
 - `admin/`: the dashboard; `public/assets/`: styles, fonts, logo
 

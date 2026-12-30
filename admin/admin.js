@@ -1,4 +1,5 @@
-import { SCHEMA, blank } from '/admin/schema.mjs';
+import { SCHEMA, FONT_DEFAULTS, blank } from '/admin/schema.mjs';
+import { FONTS, fontVars } from '/admin/fonts.mjs';
 
 const app = document.getElementById('app');
 let content, saved, rev, section = 'clinic', persistent = true, openItems = new WeakSet(), uid = 0;
@@ -72,11 +73,18 @@ function control(f, obj) {
   if (f.t === 'list') return listControl(f, obj);
   if (f.t === 'image') return logoControl(f, obj);
   let input;
+  if (f.t === 'range') {
+    const text = (v) => `${v}${f.unit}`, out = el('output', { htmlFor: id, dir: 'ltr' }, text(obj[f.k]));
+    const step = (d) => { input.value = +input.value + d * f.step; input.dispatchEvent(new Event('input', { bubbles: true })); };
+    input = el('input', { id, type: 'range', min: f.min, max: f.max, step: f.step, oninput: () => { set(+input.value); out.textContent = text(+input.value); } });
+    input.value = obj[f.k];
+    return el('div', { className: 'f' }, el('label', { htmlFor: id }, f.l), el('div', { className: 'range' }, btn('−', () => step(-1), '', { ariaLabel: `تصغير: ${f.l}` }), input, btn('+', () => step(1), '', { ariaLabel: `تكبير: ${f.l}` }), out));
+  }
   if (f.t === 'color') {
     const out = el('output', {}, obj[f.k]);
     input = el('div', { className: 'color' }, el('input', { id, type: 'color', value: obj[f.k], oninput: (e) => { set(e.target.value); out.textContent = e.target.value; contrast(); } }), out);
   } else if (f.t === 'select') {
-    input = el('select', { id, onchange: (e) => set(e.target.value) }, Object.entries(f.opts).map(([v, l]) => el('option', { value: v, selected: v === obj[f.k] }, l)));
+    input = el('select', { id, onchange: (e) => set(e.target.value) }, Object.entries(f.opts).map(([v, l]) => el('option', { value: v, selected: v === obj[f.k], style: section === 'fonts' && Object.hasOwn(FONTS, v) ? `font-family:"f-${v}"` : undefined }, l)));
   } else if (f.t === 'long') {
     const fit = (e) => { e.style.height = 'auto'; e.style.height = Math.min(e.scrollHeight + 4, 560) + 'px'; };
     input = el('textarea', { id, value: obj[f.k], maxLength: f.max, oninput: (e) => { set(e.target.value); fit(e.target); } });
@@ -127,6 +135,14 @@ function contrast() {
   const w = document.getElementById('contrast'); if (!w) return;
   const lum = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
   w.hidden = 1.05 / (lum(content.theme.primary) + 0.05) >= 4.5 && lum(content.theme.background) > 0.75;
+}
+
+// A live sample next to the controls, using the same variables as the site.
+function fontSample() {
+  const box = el('div', { className: 'sample', ariaLabel: 'عيّنة' }, el('h3', {}, content.home.title), el('p', {}, content.home.tagline), el('b', {}, 'حجز موعد عبر واتساب'), el('small', {}, 'أسرع طريقة لحجز موعدك – 0123456789'), el('p', {}, 'يقيّم الطبيب حالتك ويشخّصها، ثم توضع خطة علاجية يتم الاتفاق عليها بينك وبين الطبيب، وتتم المتابعة بمراجعات دورية.'));
+  const update = () => { box.style.cssText = (content.fonts.tone === 'theme' ? `--text:${content.theme.primary};--ink:#262b3a;` : '') + fontVars(content.fonts); };
+  update();
+  return [box, update];
 }
 
 // ---- extra screens
@@ -181,7 +197,14 @@ function draw() {
   else {
     if (s.help) box.append(el('p', { className: 'help' }, s.help));
     if (section === 'theme') box.append(el('div', { className: 'tools', style: 'margin-top:14px' }, Object.entries(PRESETS).map(([l, v]) => btn(l, () => { Object.assign(content.theme, v); touch(); draw(); }))));
-    box.append(el('div', { className: 'fields' }, s.fields.map((f) => control(f, content[section]))));
+    const fields = el('div', { className: 'fields' }, s.fields.map((f) => control(f, content[section])));
+    if (section === 'fonts') {
+      const [sample, update] = fontSample();
+      fields.addEventListener('input', update); fields.addEventListener('change', update);
+      box.append(sample, fields, btn('إعادة الخطوط الأصلية', () => { content.fonts = { ...FONT_DEFAULTS }; touch(); draw(); }, 'add'));
+      return;
+    }
+    box.append(fields);
     if (section === 'theme') { box.append(el('p', { className: 'warn', id: 'contrast', style: 'margin-top:16px' }, 'قد تصعب قراءة النصوص بهذه الألوان. اختر لوناً أساسياً أغمق وخلفية فاتحة.')); contrast(); }
   }
 }
